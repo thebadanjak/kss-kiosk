@@ -369,3 +369,12 @@ textarea.inp{resize:vertical;min-height:90px;font-family:ui-monospace,Menlo,mono
   .saver-art.photos,.saver-art.hero{width:min(100%,74vh)}
   .saver .tap{font-size:clamp(24px,2.6vw,36px);padding:18px 40px}
 }
+
+/* filteri artikala: vidljivost + kategorija */
+.filt-row{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.filt-row .filt-lbl{padding-top:10px}
+.chip.zero:not(.on){opacity:.45}
+.filt-lbl{font-size:12.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);min-width:92px}
+.filt-row .chips{flex:1;min-width:0}
+.filt-row .seg{flex-wrap:wrap}
+@media (max-width:720px){.filt-lbl{min-width:0;width:100%}}

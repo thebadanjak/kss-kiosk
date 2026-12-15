@@ -471,15 +471,19 @@ function admOrders(){
 
 /* ---- Items ---- */
 const norm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d');
+const visOk=i=>!A.vis||A.vis==='all'||(A.vis==='on'?!i.hidden:!!i.hidden);
 function itemsInView(){
   const q=norm(A.q).trim();
-  return C.items.filter(i=>(A.filter==='all'||(A.filter==='hidden'?i.hidden:inCat(i,A.filter)))&&(!q||norm(i.name).includes(q)||norm(i.desc).includes(q)));
+  return C.items.filter(i=>(A.filter==='all'||inCat(i,A.filter))&&visOk(i)&&(!q||norm(i.name).includes(q)||norm(i.desc).includes(q)));
 }
 function admItems(){
   const w=$('#admWrap');
   if(!A.sel)A.sel=new Set();
+  if(A.filter==='hidden'){A.filter='all';A.vis='off';}
+  if(!A.vis)A.vis='all';
   const noPhoto=C.items.filter(i=>!i.img).length, nHidden=C.items.filter(i=>i.hidden).length;
-  const oneCat=A.filter!=='all'&&A.filter!=='hidden';
+  const oneCat=A.filter!=='all';
+  const inF=i=>A.filter==='all'||inCat(i,A.filter);
   if(A.sort&&!oneCat)A.sort=false;
   w.innerHTML=`<div class="adm-head"><div><h2>ARTIKLI</h2><p class="adm-note">Dodirnite artikl za uređivanje. ${CLOUD?'Promjene se odmah šalju na sve uređaje lokala.':''} ${noPhoto?`${noPhoto} artikala još nema fotografiju.`:''}</p></div>
     <button class="btn y sm" id="addItem">+ Novi artikl</button></div>
@@ -488,11 +492,17 @@ function admItems(){
       <button class="btn ${A.multi?'y':'ghost'} sm" id="multiBtn">${A.multi?'Gotovo s odabirom':'Odaberi više'}</button>
       <button class="btn ${A.sort?'y':'ghost'} sm" id="sortBtn" ${oneCat?'':'disabled title="Najprije odaberite kategoriju"'}>${A.sort?'Gotovo s rasporedom':'Promijeni raspored'}</button>
     </div>
-    <div class="chips"><button class="chip ${A.filter==='all'?'on':''}" data-f="all">Sve (${C.items.length})</button>${nHidden?`<button class="chip ${A.filter==='hidden'?'on':''}" data-f="hidden">Nije na jelovniku (${nHidden})</button>`:''}${C.cats.map(c=>`<button class="chip ${A.filter===c.id?'on':''}" data-f="${esc(c.id)}">${esc(c.e)} ${esc(c.name)} (${C.items.filter(i=>inCat(i,c.id)).length})</button>`).join('')}</div>
+    <div class="filt-row"><span class="filt-lbl">Prikaz</span><div class="seg" role="group" aria-label="Vidljivost na jelovniku">
+      <button class="${A.vis==='all'?'on':''}" data-vis="all">Svi (${C.items.filter(inF).length})</button>
+      <button class="${A.vis==='on'?'on':''}" data-vis="on">Aktivni · na jelovniku (${C.items.filter(i=>inF(i)&&!i.hidden).length})</button>
+      <button class="${A.vis==='off'?'on':''}" data-vis="off">Neaktivni · nije na jelovniku (${C.items.filter(i=>inF(i)&&i.hidden).length})</button>
+    </div></div>
+    <div class="filt-row"><span class="filt-lbl">Kategorija</span><div class="chips"><button class="chip ${A.filter==='all'?'on':''}" data-f="all">Sve (${C.items.filter(visOk).length})</button>${C.cats.map(c=>{const n=C.items.filter(i=>inCat(i,c.id)&&visOk(i)).length;return `<button class="chip ${A.filter===c.id?'on':''} ${n?'':'zero'}" data-f="${esc(c.id)}">${esc(c.e)} ${esc(c.name)} (${n})</button>`;}).join('')}</div></div>
     ${A.sort?`<p class="adm-note">Povucite artikl za ručku ili koristite strelice. Ovim redoslijedom artikli se prikazuju na kiosku u kategoriji „${esc((cat(A.filter)||{}).name)}”.</p>`:''}
     <div id="itemGrid"></div>
     <div class="selbar" id="selBar" hidden></div>`;
-  w.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{A.filter=c.dataset.f;admItems();});
+  w.querySelectorAll('.chip[data-f]').forEach(c=>c.onclick=()=>{A.filter=c.dataset.f;admItems();});
+  w.querySelectorAll('[data-vis]').forEach(b=>b.onclick=()=>{A.vis=b.dataset.vis;admItems();});
   const qi=$('#itemQ'); qi.oninput=()=>{A.q=qi.value;renderItemGrid();};
   $('#multiBtn').onclick=()=>{A.multi=!A.multi;A.sort=false;A.sel.clear();admItems();};
   $('#sortBtn').onclick=()=>{A.sort=!A.sort;A.multi=false;A.sel.clear();if(A.sort)A.q='';admItems();};
