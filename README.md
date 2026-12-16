@@ -59,9 +59,28 @@ Svaka nova promjena koju prenesete na GitHub automatski gradi nove APK-ove.
 Datoteke iz `KSS-admin-web` možete objaviti na bilo kojem hostingu. Najjednostavnije je ovako:
 
 - **Netlify Drop:** otvorite [app.netlify.com/drop](https://app.netlify.com/drop) i povucite raspakiranu mapu. Dobit ćete adresu koju otvorite na mobitelu i prijavite se računom lokala.
-- **GitHub Pages** (samo javni repozitorij ili plaćeni GitHub): uključite **Settings → Pages → Source: GitHub Actions**, pa u **Settings → Secrets and variables → Actions → Variables** dodajte varijablu `KSS_PAGES` = `true`. Bez toga se taj korak preskače.
+- **GitHub Pages:** administracija je na adresi web stranice + `/admin/` (vidi poglavlje 5).
 
 Administraciju možete otvoriti i na blagajni (tab Artikli, Kategorije, Opcije, Postavke).
+
+## 5. Web stranica s narudžbom za preuzimanje
+
+Javna stranica s jelovnikom za mobitel i računalo. Kupac odabere jela, upiše broj mobitela i vrijeme preuzimanja (najranije 15 minuta od narudžbe), a ime i napomenu po želji. Narudžba stiže na blagajnu označena kao **WEB**, uz zvučni signal. Osoblje nazove kupca, dodirne **Nazvali smo · potvrđeno**, a kod preuzimanja naplati i prekuca u Pelion.
+
+1. **Baza:** u Supabase → SQL Editor pokrenite `supabase/web-narudzbe.sql`. Na dnu rezultata je **ID lokala**: kopirajte ga.
+2. **GitHub tajna:** Settings → Secrets and variables → Actions → New repository secret: `KSS_RESTAURANT_ID` = ID iz koraka 1.
+3. **Objava:** Settings → Pages → Source: **GitHub Actions**, pa u Settings → Secrets and variables → Actions → **Variables** dodajte `KSS_PAGES` = `true`. Nakon gradnje stranica je na `https://<korisnik>.github.io/kss-kiosk/`, a administracija na `.../kss-kiosk/admin/`. Vlastitu adresu (npr. `narudzbe.kss.hr`) postavite u Settings → Pages → Custom domain.
+4. **Uključivanje:** na blagajni → Postavke → **Web narudžbe**: uključite primanje narudžbi i upišite radno vrijeme, radne dane, vrijeme pripreme, adresu i telefon lokala.
+
+Jelovnik na webu je isti kao na kiosku: prikazuju se artikli koji su na jelovniku, a rasprodani su označeni i ne mogu se naručiti.
+
+**Kupci:** kartica **Kupci** na blagajni prikazuje sve kupce s web narudžbi, prepoznate po broju telefona: broj narudžbi, potrošeni iznos, zadnju narudžbu i privolu za obavijesti. Kupca možete urediti (ime, bilješka), obrisati ili kopirati popis kao CSV za slanje obavijesti. Na kartici narudžbe piše „Novi kupac” ili „Povratni kupac · N. narudžba”.
+
+**Prepoznavanje na webu:** mobitel kupca pamti njegov broj i ime, pa ga pri sljedećoj narudžbi pozdravi i popuni podatke. Stranica namjerno ne dohvaća ime iz baze po upisanom broju, jer bi tada svatko upisom tuđeg broja mogao saznati čije je ime. Baza ipak svaku narudžbu veže uz postojećeg kupca po broju.
+
+**Zaštita:** cijene, dostupnost, radno vrijeme i najranije vrijeme preuzimanja provjerava baza, a ne stranica. Jedna adresa može poslati najviše 5 narudžbi u 15 minuta, a jedan broj imati najviše 3 nepotvrđene narudžbe. Ako se pojave lažne narudžbe, sljedeći korak je provjera „nisam robot” (npr. Cloudflare Turnstile).
+
+**GDPR:** broj telefona služi za izvršenje narudžbe. Obavijesti o akcijama smiju se slati samo kupcima koji su označili privolu (stupac „Privola”). Kupac može tražiti brisanje: obrišite ga u kartici Kupci.
 
 ## Svakodnevni rad
 
@@ -90,8 +109,9 @@ APK lokalno (treba Android Studio, Java 17 i Node 20): `npm run android:kiosk` i
 ## Struktura
 
 ```
-app/                 aplikacija (HTML, CSS, JS), jedan kod za sva tri načina
-supabase/            schema.sql (tablice, pravila, fotografije), setup-lokal.sql
+app/                 aplikacija (HTML, CSS, JS), jedan kod za kiosk, blagajnu i administraciju
+web/                 javna web stranica s narudžbom (bez koda blagajne)
+supabase/            schema.sql (tablice, pravila, fotografije), setup-lokal.sql, web-narudzbe.sql (kupci i web narudžbe)
 scripts/             build-web.mjs, build-android.sh
 android-template/    MainActivity (ekran upaljen, cijeli zaslon), zajednički potpisni ključ
 assets/              ikone aplikacija

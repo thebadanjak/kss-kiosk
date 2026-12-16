@@ -7,13 +7,14 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = process.argv[2] || 'kiosk';
-const modes = arg === 'all' ? ['kiosk', 'blagajna', 'admin'] : [arg];
+const modes = arg === 'all' ? ['kiosk', 'blagajna', 'admin', 'web'] : arg === 'pages' ? ['web', 'admin'] : [arg];
 
 let cfg = {};
 const cfgFile = path.join(root, 'kss.config.json');
 if (fs.existsSync(cfgFile)) cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
 const supabaseUrl = (process.env.KSS_SUPABASE_URL || cfg.supabaseUrl || '').trim();
 const supabaseAnonKey = (process.env.KSS_SUPABASE_ANON_KEY || cfg.supabaseAnonKey || '').trim();
+const restaurantId = (process.env.KSS_RESTAURANT_ID || cfg.restaurantId || '').trim();
 
 function copyFonts(outVendor) {
   const fontsOut = path.join(outVendor, 'fonts');
@@ -46,7 +47,12 @@ for (const mode of modes) {
   const out = path.join(root, 'dist', mode);
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(path.join(out, 'vendor'), { recursive: true });
-  for (const f of ['index.html', 'app.js', 'style.css']) fs.copyFileSync(path.join(root, 'app', f), path.join(out, f));
+  if (mode === 'web') {
+    // javna stranica: samo web/ (bez koda blagajne i administracije)
+    for (const f of ['index.html', 'web.js', 'web.css']) fs.copyFileSync(path.join(root, 'web', f), path.join(out, f));
+  } else {
+    for (const f of ['index.html', 'app.js', 'style.css']) fs.copyFileSync(path.join(root, 'app', f), path.join(out, f));
+  }
   fs.cpSync(path.join(root, 'app', 'img'), path.join(out, 'img'), { recursive: true });
   fs.cpSync(path.join(root, 'app', 'data'), path.join(out, 'data'), { recursive: true });
 
@@ -57,6 +63,16 @@ for (const mode of modes) {
   copyFonts(path.join(out, 'vendor'));
 
   fs.writeFileSync(path.join(out, 'config.js'),
-    `window.KSS_MODE=${JSON.stringify(mode)};\nwindow.KSS_CONFIG=${JSON.stringify({ supabaseUrl, supabaseAnonKey })};\n`);
-  console.log(`✓ dist/${mode}  (${supabaseUrl ? 'Supabase: ' + supabaseUrl : 'demo način, bez Supabasea'})`);
+    `window.KSS_MODE=${JSON.stringify(mode)};\nwindow.KSS_CONFIG=${JSON.stringify(mode === 'web' ? { supabaseUrl, supabaseAnonKey, restaurantId } : { supabaseUrl, supabaseAnonKey })};\n`);
+  console.log(`✓ dist/${mode}  (${supabaseUrl ? 'Supabase: ' + supabaseUrl : 'demo način, bez Supabasea'}${mode === 'web' && supabaseUrl && !restaurantId ? ' · NEDOSTAJE KSS_RESTAURANT_ID, web radi u demo načinu' : ''})`);
+}
+
+// GitHub Pages: web stranica na adresi repozitorija, administracija na /admin/
+if (arg === 'pages') {
+  const out = path.join(root, 'dist', 'pages');
+  fs.rmSync(out, { recursive: true, force: true });
+  fs.cpSync(path.join(root, 'dist', 'web'), out, { recursive: true });
+  fs.cpSync(path.join(root, 'dist', 'admin'), path.join(out, 'admin'), { recursive: true });
+  fs.writeFileSync(path.join(out, '.nojekyll'), '');
+  console.log('✓ dist/pages  (web na /, administracija na /admin/)');
 }

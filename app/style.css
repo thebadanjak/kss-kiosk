@@ -378,3 +378,29 @@ textarea.inp{resize:vertical;min-height:90px;font-family:ui-monospace,Menlo,mono
 .filt-row .chips{flex:1;min-width:0}
 .filt-row .seg{flex-wrap:wrap}
 @media (max-width:720px){.filt-lbl{min-width:0;width:100%}}
+
+/* ---------- Web narudžbe i kupci ---------- */
+.alert-web{border:2px solid var(--yellow);background:rgba(255,242,0,.08);color:var(--yellow);font-weight:700;border-radius:12px;padding:12px 16px;animation:pulseb 1.6s ease-in-out infinite}
+@keyframes pulseb{50%{background:rgba(255,242,0,.16)}}
+.st.webtag{background:#2F6FED;color:#fff}
+.ord.web{border-left-color:#2F6FED}
+.ord.unconf{box-shadow:0 0 0 2px var(--yellow) inset}
+.webinfo{display:flex;flex-direction:column;gap:6px;background:var(--bg);border-radius:10px;padding:10px 12px}
+.webinfo .pick{font-size:15px;color:var(--soft)}
+.webinfo .pick b{color:var(--yellow);font-size:19px}
+.webinfo .who{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:15px}
+.webinfo .tel{color:var(--text);font-weight:700;font-size:18px;text-decoration:none;border-bottom:2px solid var(--yellow)}
+.cust{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border-radius:5px}
+.cust.old{background:rgba(63,207,122,.15);color:var(--ok)}
+.cust.new{background:var(--s3);color:var(--soft)}
+.webinfo .note{font-size:14px;color:var(--soft);font-style:italic}
+.webinfo .conf{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.webinfo .ok{color:var(--ok);font-weight:600;font-size:14px}
+.lnk{color:var(--muted);text-decoration:underline;font-size:13px}
+.ctable{display:flex;flex-direction:column;background:var(--s2);border-radius:14px;overflow-x:auto}
+.crow{display:grid;grid-template-columns:150px minmax(120px,1fr) 90px 110px 110px 80px;gap:10px;align-items:center;padding:12px 16px;text-align:left;border-bottom:1px solid var(--s3);min-width:680px;font-size:15px}
+.crow:last-child{border-bottom:0}
+button.crow:hover{background:var(--s3)}
+.crow .r{text-align:right}
+.chead{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.cords{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--soft)}

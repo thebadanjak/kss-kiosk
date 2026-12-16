@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#121013">
+<meta name="description" content="KSS Street Food: jelovnik i narudžba za preuzimanje.">
+<title>KSS Street Food · Jelovnik i narudžba</title>
+<link rel="icon" href="img/kss-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="vendor/fonts.css">
+<link rel="stylesheet" href="web.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="#" aria-label="KSS Street Food, na vrh"><img src="img/kss-logo.svg" alt="KSS Street Food"></a>
+    <div class="top-info" id="topInfo"></div>
+  </div>
+  <nav class="cats" id="cats" aria-label="Kategorije"><div class="wrap cats-in" id="catsIn"></div></nav>
+</header>
+
+<main class="wrap" id="main">
+  <div class="banner" id="banner" hidden></div>
+  <div id="menu"><p class="muted loading">Učitavam jelovnik…</p></div>
+  <footer class="foot" id="foot"></footer>
+</main>
+
+<button class="cartbar" id="cartbar" hidden>
+  <span class="cb-count" id="cbCount">0</span>
+  <span class="cb-label">Pogledaj narudžbu</span>
+  <b class="cb-total money" id="cbTotal">0,00 €</b>
+</button>
+
+<div class="sheet-wrap" id="sheet" hidden>
+  <div class="scrim" data-close></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" id="sheetBody"></section>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="web.js"></script>
+</body>
+</html>

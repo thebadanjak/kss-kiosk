@@ -38,19 +38,25 @@ jobs:
           path: out/KSS-${{ matrix.flavor }}.apk
           retention-days: 30
 
-  admin-web:
-    name: Web administracija
+  web:
+    name: Web stranica i administracija
     runs-on: ubuntu-latest
     env:
       KSS_SUPABASE_URL: ${{ secrets.KSS_SUPABASE_URL }}
       KSS_SUPABASE_ANON_KEY: ${{ secrets.KSS_SUPABASE_ANON_KEY }}
+      KSS_RESTAURANT_ID: ${{ secrets.KSS_RESTAURANT_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
       - run: npm install --no-audit --no-fund
-      - run: node scripts/build-web.mjs admin
+      - run: node scripts/build-web.mjs pages
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KSS-web-stranica
+          path: dist/web
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
           name: KSS-admin-web
@@ -59,13 +65,14 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         if: vars.KSS_PAGES == 'true'
         with:
-          path: dist/admin
+          path: dist/pages
 
   # Uključuje se samo ako u Settings -> Secrets and variables -> Actions -> Variables
   # postoji varijabla KSS_PAGES = true (i GitHub Pages je uključen: Settings -> Pages -> Source: GitHub Actions).
+  # Web stranica je tada na https://<korisnik>.github.io/<repozitorij>/, administracija na .../admin/
   pages:
-    name: Objavi administraciju (GitHub Pages)
-    needs: admin-web
+    name: Objavi web stranicu (GitHub Pages)
+    needs: web
     if: vars.KSS_PAGES == 'true'
     runs-on: ubuntu-latest
     environment:

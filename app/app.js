@@ -136,6 +136,20 @@ const Cloud={
     if(error)throw error;
     ORD=data.map(rowToOrder); onOrders();
   },
+  async setConfirmed(id,on){
+    const v=on?new Date().toISOString():null;
+    const {error}=await sb.from('orders').update({confirmed_at:v,updated_at:new Date().toISOString()}).eq('id',id);
+    if(error)throw error;
+    const o=(ORD||[]).find(x=>x.id===id); if(o){o.confirmedAt=v?Date.parse(v):null;onOrders();}
+  },
+  async saveCustomer(c,patch){
+    const {error}=await sb.from('customers').update(Object.assign({},patch,{updated_at:new Date().toISOString()})).eq('id',c.id);
+    if(error)throw error; Object.assign(c,patch);
+  },
+  async deleteCustomer(c){
+    const {error}=await sb.from('customers').delete().eq('id',c.id);
+    if(error)throw error; CUST=(CUST||[]).filter(x=>x!==c);
+  },
   async setStatus(id,status){
     const {error}=await sb.from('orders').update({status,updated_at:new Date().toISOString()}).eq('id',id);
     if(error)throw error;
@@ -158,7 +172,17 @@ const Cloud={
   },
   async cleanup(){try{await sb.from('orders').delete().eq('restaurant_id',RID).lt('created_at',new Date(Date.now()-30*864e5).toISOString());}catch(e){}}
 };
-function rowToOrder(r){return {id:r.id,clientId:r.client_id,no:r.number,ts:Date.parse(r.created_at),dine:r.dine,total:+r.total,status:r.status,lines:r.lines||[],device:r.device};}
+function rowToOrder(r){return {id:r.id,clientId:r.client_id,no:r.number,ts:Date.parse(r.created_at),dine:r.dine,total:+r.total,status:r.status,lines:r.lines||[],device:r.device,
+  source:r.source||'kiosk',phone:r.phone||'',name:r.customer_name||'',customerId:r.customer_id||null,pickupAt:r.pickup_at?Date.parse(r.pickup_at):null,note:r.note||'',confirmedAt:r.confirmed_at?Date.parse(r.confirmed_at):null};}
+/* kupci (web narudžbe) */
+let CUST=null;
+const fetchCustomersSoon=debounce(()=>{loadCustomers().then(()=>{if(!$('#admin').hidden&&(A.tab==='orders'||A.tab==='customers')&&!document.querySelector('.overlay'))renderAdmin();}).catch(()=>{});},600);
+async function loadCustomers(){
+  if(!CLOUD){CUST=lsGet('kss-demo-customers',[]);return CUST;}
+  const {data,error}=await sb.from('customers').select('*').eq('restaurant_id',RID).order('last_order_at',{ascending:false,nullsFirst:false}).limit(5000);
+  if(error)throw error; CUST=data; return CUST;
+}
+const custById=id=>(CUST||[]).find(c=>c.id===id);
 
 /* menu save: local cache always, cloud debounced */
 const pushMenuSoon=debounce(async()=>{
@@ -207,21 +231,27 @@ async function flushQueue(){
   lsSet(QKEY,left); paintSync();
   if(menuDirty)pushMenuSoon();
 }
+async function setConfirmed(id,on){
+  if(CLOUD){try{await Cloud.setConfirmed(id,on);}catch(e){toast('Promjena nije spremljena. Provjerite internetsku vezu.',true);}return;}
+  lsSet(OKEY,lsGet(OKEY,[]).map(o=>o.id===id?{...o,confirmedAt:on?Date.now():null}:o)); onOrders();
+}
 async function setOrderStatus(id,st){
   if(CLOUD){try{await Cloud.setStatus(id,st);}catch(e){toast('Promjena nije spremljena. Provjerite internetsku vezu.',true);}return;}
   lsSet(OKEY,lsGet(OKEY,[]).map(o=>o.id===id?{...o,status:st}:o)); onOrders();
 }
 let seenOpen=null, actx=null;
 function onOrders(){
-  const open=loadOrders().filter(o=>o.status==='open').map(o=>o.id);
-  const fresh=seenOpen&&open.some(id=>!seenOpen.has(id));
+  const L=loadOrders(), open=L.filter(o=>o.status==='open').map(o=>o.id);
+  const freshIds=seenOpen?open.filter(id=>!seenOpen.has(id)):[];
   seenOpen=new Set(open);
   const adminOn=!$('#admin').hidden;
-  if(fresh&&adminOn){beep();toast('Nova narudžba s kioska');}
+  const freshWeb=freshIds.some(id=>(L.find(o=>o.id===id)||{}).source==='web');
+  if(freshWeb)fetchCustomersSoon();
+  if(freshIds.length&&adminOn&&MODE!=='kiosk'){beep(freshWeb?3:2);toast(freshWeb?'Nova web narudžba · nazovite kupca radi potvrde':'Nova narudžba s kioska');}
   if(adminOn&&A.tab==='orders'&&!document.querySelector('.overlay'))admOrders();
 }
 document.addEventListener('pointerdown',()=>{try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();}catch(e){}});
-function beep(){if(!actx)return;try{[0,.18].forEach(t=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=988;g.gain.value=.18;o.connect(g);g.connect(actx.destination);o.start(actx.currentTime+t);o.stop(actx.currentTime+t+.12);});}catch(e){}}
+function beep(n=2){if(!actx)return;try{[0,.18,.36].slice(0,n).forEach(t=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=988;g.gain.value=.18;o.connect(g);g.connect(actx.destination);o.start(actx.currentTime+t);o.stop(actx.currentTime+t+.12);});}catch(e){}}
 function paintSync(){
   const p=$('#syncPill'); if(!p)return;
   const q=lsGet(QKEY,[]).length;
@@ -438,7 +468,7 @@ $('#admExit').onclick=()=>{S.cart=[];if(MODE==='blagajna'){go('lock');return;}if
 
 function renderAdmin(){
   document.querySelectorAll('[data-tab]').forEach(t=>t.classList.toggle('on',t.dataset.tab===A.tab));
-  ({orders:admOrders,items:admItems,cats:admCats,groups:admGroups,settings:admSettings})[A.tab]();
+  ({orders:admOrders,customers:admCustomers,items:admItems,cats:admCats,groups:admGroups,settings:admSettings})[A.tab]();
 }
 function bindInputs(root,getObj,after){
   root.querySelectorAll('[data-k]').forEach(inp=>{
@@ -450,23 +480,93 @@ function bindInputs(root,getObj,after){
 }
 
 /* ---- Orders ---- */
+const tm=ts=>new Date(ts).toLocaleTimeString('hr-HR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Zagreb'});
+const prettyPhone=p=>{p=String(p||'');if(p.startsWith('+385')){const r=p.slice(4);return '0'+r.slice(0,2)+' '+r.slice(2,5)+' '+r.slice(5);}return p;};
+function pickupLabel(ms){
+  const d=new Date(ms), dd=d.toLocaleDateString('sv',{timeZone:'Europe/Zagreb'}), t0=today(), t1=new Date(Date.now()+864e5).toLocaleDateString('sv',{timeZone:'Europe/Zagreb'});
+  return (dd===t0?'danas ':dd===t1?'sutra ':d.toLocaleDateString('hr-HR',{weekday:'long',timeZone:'Europe/Zagreb'})+' ')+tm(ms);
+}
+function custLine(o){
+  const c=o.customerId&&custById(o.customerId); const n=c?c.orders_count:(o.custOrders||0);
+  return n>1?`<span class="cust old">Povratni kupac · ${n}. narudžba</span>`:n===1?'<span class="cust new">Novi kupac</span>':'';
+}
 function admOrders(){
   const w=$('#admWrap'),O=loadOrders(),d0=today();
-  const list=O.filter(o=>A.of==='all'||o.status===A.of);
-  const cnt=s=>O.filter(o=>o.status===s).length;
-  const tm=ts=>new Date(ts).toLocaleTimeString('hr-HR',{hour:'2-digit',minute:'2-digit'});
+  if(!A.of)A.of='open';
+  const isWeb=o=>o.source==='web';
+  const flt=o=>A.of==='all'||(A.of==='web'?isWeb(o)&&o.status==='open':o.status===A.of);
+  // web narudžbe koje čekaju idu redom preuzimanja, ostalo po vremenu
+  const list=O.filter(flt).sort((a,b)=>{if(A.of==='web'||A.of==='open'){const ka=isWeb(a)&&a.status==='open'?(a.pickupAt||a.ts):a.ts,kb=isWeb(b)&&b.status==='open'?(b.pickupAt||b.ts):b.ts;if(isWeb(a)!==isWeb(b))return isWeb(a)?-1:1;return isWeb(a)?ka-kb:kb-ka;}return b.ts-a.ts;});
+  const cnt=s=>O.filter(o=>o.status===s).length, nWeb=O.filter(o=>isWeb(o)&&o.status==='open').length, nUnconf=O.filter(o=>isWeb(o)&&o.status==='open'&&!o.confirmedAt).length;
   const lbl={open:'Čeka naplatu',paid:'Naplaćeno',void:'Poništeno'};
   const paidToday=O.filter(o=>o.status==='paid'&&new Date(o.ts).toLocaleDateString('sv')===d0);
-  w.innerHTML=`<div class="adm-head"><div><h2>NARUDŽBE</h2><p class="adm-note">Narudžbe s kioska za prekucavanje u Pelion. Kad naplatite i izdate račun u Pelionu, označite narudžbu kao naplaćenu. Danas naplaćeno: ${paidToday.length} narudžbi, ${eur(paidToday.reduce((a,o)=>a+o.total,0))}.</p></div></div>
-  <div class="chips">${['open','paid','void','all'].map(s=>`<button class="chip ${A.of===s?'on':''}" data-of="${s}">${s==='all'?'Sve':lbl[s]} (${s==='all'?O.length:cnt(s)})</button>`).join('')}</div>
-  <div class="ogrid">${list.map(o=>`<div class="ord ${esc(o.status)}" data-id="${esc(o.id)}">
-    <div class="ord-top"><b class="money">${esc(o.no)}</b><span>${tm(o.ts)} · ${esc(o.dine)}</span>${o.no>=900?'<span class="st offl">bez veze</span>':''}<span class="st ${o.status==='open'?'wait':''}">${lbl[o.status]||esc(o.status)}</span></div>
+  const chips=[['open',`Čeka naplatu (${cnt('open')})`],['web',`Web (${nWeb})`],['paid',`Naplaćeno (${cnt('paid')})`],['void',`Poništeno (${cnt('void')})`],['all',`Sve (${O.length})`]];
+  w.innerHTML=`<div class="adm-head"><div><h2>NARUDŽBE</h2><p class="adm-note">Narudžbe s kioska i weba za prekucavanje u Pelion. Web narudžbe najprije potvrdite pozivom kupcu. Danas naplaćeno: ${paidToday.length} narudžbi, ${eur(paidToday.reduce((a,o)=>a+o.total,0))}.</p></div></div>
+  ${nUnconf?`<div class="alert-web">${nUnconf} ${nUnconf===1?'web narudžba čeka':'web narudžbe čekaju'} potvrdu poziva</div>`:''}
+  <div class="chips">${chips.map(([k,t])=>`<button class="chip ${A.of===k?'on':''}" data-of="${k}">${t}</button>`).join('')}</div>
+  <div class="ogrid">${list.map(o=>{const web=isWeb(o);return `<div class="ord ${esc(o.status)} ${web?'web':''} ${web&&!o.confirmedAt&&o.status==='open'?'unconf':''}" data-id="${esc(o.id)}">
+    <div class="ord-top"><b class="money">${esc(o.no)}</b>${web?'<span class="st webtag">WEB</span>':''}<span>${tm(o.ts)} · ${esc(o.dine)}</span>${o.no>=900?'<span class="st offl">bez veze</span>':''}<span class="st ${o.status==='open'?'wait':''}">${lbl[o.status]||esc(o.status)}</span></div>
+    ${web?`<div class="webinfo">
+      <div class="pick">Preuzimanje <b>${o.pickupAt?esc(pickupLabel(o.pickupAt)):'—'}</b></div>
+      <div class="who"><a class="tel" href="tel:${esc(o.phone)}">${esc(prettyPhone(o.phone))}</a>${o.name?`<span>${esc(o.name)}</span>`:''}${custLine(o)}</div>
+      ${o.note?`<div class="note">„${esc(o.note)}”</div>`:''}
+      <div class="conf">${o.confirmedAt?`<span class="ok">✓ Potvrđeno pozivom u ${tm(o.confirmedAt)}</span>${o.status==='open'?'<button class="lnk" data-act="unconfirm">poništi potvrdu</button>':''}`:(o.status==='open'?'<button class="btn y sm" data-act="confirm">Nazvali smo · potvrđeno</button>':'')}</div>
+    </div>`:''}
     <ul>${(o.lines||[]).map(l=>`<li><span class="oq">${esc(l.qty)}×</span><span class="n"><b>${esc(l.name)}</b>${l.text?`<small>${esc(l.text)}</small>`:''}</span><span class="money">${eur(l.unit*l.qty)}</span></li>`).join('')}</ul>
-    <div class="ord-foot"><b class="money">${eur(o.total)}</b>${o.status==='open'?`<button class="btn light sm" data-act="void">Poništi</button><button class="btn sm" data-act="paid">Naplaćeno</button>`:`<button class="btn light sm" data-act="open">Vrati u čekanje</button>`}</div></div>`).join('')||'<p class="adm-note">Nema narudžbi u ovom popisu. Nove narudžbe s kioska pojavljuju se ovdje.</p>'}</div>`;
+    <div class="ord-foot"><b class="money">${eur(o.total)}</b>${o.status==='open'?`<button class="btn light sm" data-act="void">Poništi</button><button class="btn sm" data-act="paid">Naplaćeno</button>`:`<button class="btn light sm" data-act="open">Vrati u čekanje</button>`}</div></div>`;}).join('')||'<p class="adm-note">Nema narudžbi u ovom popisu. Nove narudžbe s kioska i weba pojavljuju se ovdje.</p>'}</div>`;
   w.querySelectorAll('[data-of]').forEach(b=>b.onclick=()=>{A.of=b.dataset.of;admOrders();});
   w.querySelectorAll('.ord [data-act]').forEach(b=>b.onclick=()=>{const id=b.closest('.ord').dataset.id,act=b.dataset.act;
+    if(act==='confirm'||act==='unconfirm'){setConfirmed(id,act==='confirm');return;}
     const apply=()=>setOrderStatus(id,act);
     if(act==='void')confirmBox('Poništiti narudžbu?','Narudžba neće biti naplaćena ni pripremljena.','Poništi',apply);else apply();});
+}
+
+/* ---- Customers ---- */
+function csvCell(v){v=String(v??'');return /[",;\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
+function admCustomers(){
+  const w=$('#admWrap');
+  if(CUST===null){w.innerHTML='<p class="adm-note">Učitavam kupce…</p>';loadCustomers().then(admCustomers).catch(()=>{w.innerHTML='<p class="adm-note">Kupci se ne mogu učitati. Provjerite internetsku vezu ili jeste li pokrenuli web-narudzbe.sql u Supabaseu.</p>';});return;}
+  const q=norm(A.cq||'').trim(), qd=(A.cq||'').replace(/\D/g,'');
+  const list=CUST.filter(c=>(!A.cons||c.marketing_consent)&&(!q||norm(c.name).includes(q)||(qd.length>=3&&String(c.phone).replace(/\D/g,'').includes(qd.replace(/^0/,'')))));
+  const nCons=CUST.filter(c=>c.marketing_consent).length;
+  const d=ts=>ts?new Date(ts).toLocaleDateString('hr-HR',{day:'numeric',month:'numeric',year:'numeric',timeZone:'Europe/Zagreb'}):'—';
+  w.innerHTML=`<div class="adm-head"><div><h2>KUPCI</h2><p class="adm-note">Kupci s web narudžbi, prepoznati po broju telefona. ${CUST.length} kupaca, ${nCons} s privolom za obavijesti. Obavijesti o akcijama šaljite samo kupcima s privolom.</p></div>
+    <div class="panel-top"><button class="btn ghost sm" id="csvBtn">Kopiraj popis (CSV)</button></div></div>
+    <div class="toolbar"><label class="search"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input class="inp" id="custQ" type="search" placeholder="Traži po imenu ili broju…" value="${esc(A.cq||'')}" autocomplete="off" aria-label="Traži kupce"></label>
+      <label class="chk"><input type="checkbox" id="consOnly" ${A.cons?'checked':''}> Samo s privolom</label></div>
+    <div class="ctable" role="table">
+      <div class="crow chead" role="row"><span>Telefon</span><span>Ime</span><span class="r">Narudžbi</span><span class="r">Potrošeno</span><span>Zadnja</span><span>Privola</span></div>
+      ${list.map(c=>`<button class="crow" role="row" data-id="${esc(c.id)}"><span class="money">${esc(prettyPhone(c.phone))}</span><span>${esc(c.name||'—')}</span><span class="r money">${esc(c.orders_count)}</span><span class="r money">${eur(c.total_spent)}</span><span>${d(c.last_order_at)}</span><span>${c.marketing_consent?'<span class="st live">Da</span>':'<span class="st">Ne</span>'}</span></button>`).join('')||'<p class="adm-note" style="padding:12px">Nema kupaca. Pojavit će se nakon prve web narudžbe.</p>'}
+    </div>
+    <textarea class="inp" id="csvOut" hidden readonly></textarea>`;
+  const qi=$('#custQ'); qi.oninput=()=>{A.cq=qi.value;const p=qi.selectionStart;admCustomers();const n=$('#custQ');n.focus();n.setSelectionRange(p,p);};
+  $('#consOnly').onchange=e=>{A.cons=e.target.checked;admCustomers();};
+  $('#csvBtn').onclick=()=>{
+    const rows=[['telefon','ime','narudzbi','potroseno_eur','prva_narudzba','zadnja_narudzba','privola','privola_dana']].concat(list.map(c=>[c.phone,c.name||'',c.orders_count,(+c.total_spent).toFixed(2),c.first_order_at||'',c.last_order_at||'',c.marketing_consent?'da':'ne',c.consent_at||'']));
+    const t=rows.map(r=>r.map(csvCell).join(';')).join('\n'), o=$('#csvOut');
+    const fb=()=>{o.hidden=false;o.value=t;o.select();toast('Označeno u polju, kopirajte ručno.');};
+    try{navigator.clipboard.writeText(t).then(()=>toast(`Kopirano ${list.length} kupaca (CSV)`)).catch(fb);}catch(e){fb();}
+  };
+  w.querySelectorAll('.crow[data-id]').forEach(b=>b.onclick=()=>editCustomer(custById(b.dataset.id)));
+}
+function editCustomer(c){
+  if(!c)return;
+  const ords=loadOrders().filter(o=>o.customerId===c.id).slice(0,10);
+  const o=overlay(`<div class="modal bulk"><h3>${esc(prettyPhone(c.phone))}</h3><p>${esc(c.orders_count)} narudžbi · ${eur(c.total_spent)} · prva ${c.first_order_at?new Date(c.first_order_at).toLocaleDateString('hr-HR'):'—'}</p>
+    <label class="f"><span>Ime i prezime</span><input class="inp" id="cuName" value="${esc(c.name||'')}" maxlength="80"></label>
+    <label class="f"><span>Bilješka osoblja</span><input class="inp" id="cuNote" value="${esc(c.note||'')}" maxlength="200" placeholder="npr. uvijek bez luka"></label>
+    <label class="chk"><input type="checkbox" id="cuCons" ${c.marketing_consent?'checked':''}> Privola za obavijesti o akcijama${c.consent_at?` (od ${new Date(c.consent_at).toLocaleDateString('hr-HR')})`:''}</label>
+    ${ords.length?`<div class="f"><span>Zadnje narudžbe (zadnjih 30 dana)</span><div class="cords">${ords.map(x=>`<span>#${esc(x.no)} · ${new Date(x.ts).toLocaleDateString('hr-HR')} · ${eur(x.total)}</span>`).join('')}</div></div>`:''}
+    <div class="row"><button class="btn light sm del" id="cuDel">Obriši kupca</button><span style="flex:1"></span><button class="btn light" data-close>Odustani</button><button class="btn" id="cuSave">Spremi</button></div></div>`,true);
+  o.querySelector('#cuSave').onclick=async()=>{
+    const cons=o.querySelector('#cuCons').checked;
+    const patch={name:o.querySelector('#cuName').value.trim()||null,note:o.querySelector('#cuNote').value.trim()||null,marketing_consent:cons,consent_at:cons?(c.consent_at||new Date().toISOString()):null};
+    try{if(CLOUD)await Cloud.saveCustomer(c,patch);else{Object.assign(c,patch);lsSet('kss-demo-customers',CUST);}closeOverlay();toast('Kupac spremljen');admCustomers();}
+    catch(e){toast('Promjena nije spremljena. Provjerite internetsku vezu.',true);}
+  };
+  o.querySelector('#cuDel').onclick=()=>confirmBox('Obrisati kupca?','Briše se broj, ime i privola. Narudžbe ostaju, ali bez veze na kupca. Ovo se ne može poništiti.','Obriši',async()=>{
+    try{if(CLOUD)await Cloud.deleteCustomer(c);else{CUST=CUST.filter(x=>x!==c);lsSet('kss-demo-customers',CUST);}toast('Kupac obrisan');admCustomers();}
+    catch(e){toast('Brisanje nije uspjelo. Provjerite internetsku vezu.',true);}});
 }
 
 /* ---- Items ---- */
@@ -789,6 +889,17 @@ function admSettings(){
   <div class="panel"><div class="f"><span>Ovaj uređaj</span>
     <p class="adm-note">Način rada: <b>${modeName}</b> · ${CLOUD?`povezan s oblakom (lokal ${esc(String(RID).slice(0,8))}…)`:'demo, podaci samo na ovom uređaju'} · oznaka uređaja ${esc(DEVICE)}</p>
     ${CLOUD?'<button class="btn ghost sm" id="logoutBtn" style="align-self:flex-start">Odjavi uređaj</button>':''}</div></div>
+  <div class="panel"><div class="f"><span>Web narudžbe</span>
+    <p class="adm-note" style="margin:0">Javna stranica s jelovnikom na kojoj kupci naručuju za preuzimanje. Narudžba stiže na blagajnu, a vi kupca zovete radi potvrde.</p></div>
+    <label class="chk"><input type="checkbox" id="wEn"> Primaj narudžbe preko weba</label>
+    <div class="two">
+      <label class="f"><span>Prvo preuzimanje od</span><input class="inp" id="wOpen" type="time" step="300"></label>
+      <label class="f"><span>Zadnje preuzimanje do</span><input class="inp" id="wClose" type="time" step="300"></label>
+      <label class="f"><span>Najkraće vrijeme pripreme (min)</span><input class="inp" id="wLead" type="number" min="15" max="240" step="5"></label>
+      <label class="f"><span>Adresa (prikazuje se na webu)</span><input class="inp" id="wAddr" maxlength="120" placeholder="npr. Ulica 1, Zagreb"></label>
+      <label class="f"><span>Telefon lokala (prikazuje se na webu)</span><input class="inp" id="wPhone" maxlength="30"></label>
+    </div>
+    <div class="f"><span>Radni dani</span><div class="chips" id="wDays"></div></div></div>
   <div class="panel"><div class="f"><span>Početni ekran (čuvar zaslona)</span>
     <p class="adm-note" style="margin:0">Prikazuje se kad kiosk miruje. Zadano su ugrađene fotografije burgera, pommesa i Pepsija. Artikli ispod vrijede samo za prikaz „Fotografije odabranih artikala”.</p></div>
     <div class="two">
@@ -814,6 +925,17 @@ function admSettings(){
   const sv=C.settings.saver=Object.assign({style:'hero',main:'',side:'',drink:''},C.settings.saver||{}), cur=saverItems();
   [['svMain','main'],['svSide','side'],['svDrink','drink']].forEach(([id,k])=>{const el=$('#'+id);el.innerHTML=`<option value="">— automatski (${esc((cur[k]||{name:'nema'}).name)}) —</option>`+C.items.map(i=>`<option value="${esc(i.id)}">${esc(i.name)} · ${eur(i.price)}</option>`).join('');el.value=sv[k]||'';el.onchange=()=>{sv[k]=el.value;save();brand();};});
   $('#svStyle').value=sv.style||'hero'; $('#svStyle').onchange=e=>{sv.style=e.target.value;save();brand();};
+  const W=C.settings.web=Object.assign({enabled:false,open:'10:00',close:'21:00',lead:15,days:[1,2,3,4,5,6,7],address:'',phone:''},C.settings.web||{});
+  $('#wEn').checked=!!W.enabled; $('#wEn').onchange=e=>{W.enabled=e.target.checked;save();toast(W.enabled?'Web narudžbe uključene':'Web narudžbe isključene');};
+  $('#wOpen').value=W.open; $('#wOpen').onchange=e=>{W.open=e.target.value||'10:00';save();};
+  $('#wClose').value=W.close; $('#wClose').onchange=e=>{W.close=e.target.value||'21:00';save();};
+  $('#wLead').value=W.lead; $('#wLead').onchange=e=>{W.lead=Math.max(15,Math.min(240,parseInt(e.target.value,10)||15));e.target.value=W.lead;save();};
+  $('#wAddr').value=W.address||''; $('#wAddr').oninput=e=>{W.address=e.target.value;save();};
+  $('#wPhone').value=W.phone||''; $('#wPhone').oninput=e=>{W.phone=e.target.value;save();};
+  const DN=['Pon','Uto','Sri','Čet','Pet','Sub','Ned'];
+  const paintDays=()=>{$('#wDays').innerHTML=DN.map((n,i)=>`<button class="chip ${W.days.includes(i+1)?'on':''}" data-d="${i+1}">${n}</button>`).join('');
+    $('#wDays').querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{const d=+b.dataset.d;W.days=W.days.includes(d)?W.days.filter(x=>x!==d):[...W.days,d].sort();save();paintDays();});};
+  paintDays();
   $('#impBtn').onclick=()=>importKss();
   const mg=$('#migBtn'); if(mg)mg.onclick=()=>migratePhotos(mg);
   $('#bkShow').onclick=()=>{$('#bk').value=JSON.stringify(C);$('#bk').select();};
@@ -886,7 +1008,8 @@ async function afterLogin(){
     setInterval(()=>{Cloud.fetchOrders().catch(()=>{});},60000);   // sigurnosno osvježavanje ako realtime zastane
     if(MODE==='blagajna')Cloud.cleanup();
     window.addEventListener('online',()=>{flushQueue();Cloud.fetchOrders().catch(()=>{});});
-  }else onOrders();
+    if(MODE!=='kiosk')loadCustomers().catch(()=>{});
+  }else{onOrders();loadCustomers();window.addEventListener('storage',e=>{if(e.key===OKEY)onOrders();if(e.key==='kss-demo-customers')loadCustomers();});}
   enterMode();
 }
 function showLogin(msg){
