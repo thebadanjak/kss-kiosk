@@ -142,6 +142,12 @@ const Cloud={
     if(error)throw error;
     const o=(ORD||[]).find(x=>x.id===id); if(o){o.confirmedAt=v?Date.parse(v):null;onOrders();}
   },
+  async setSeen(ids){
+    const v=new Date().toISOString();
+    const {error}=await sb.from('orders').update({seen_at:v}).in('id',ids);
+    if(error)throw error;
+    (ORD||[]).forEach(o=>{if(ids.includes(o.id))o.seenAt=Date.parse(v);}); onOrders();
+  },
   async saveCustomer(c,patch){
     const {error}=await sb.from('customers').update(Object.assign({},patch,{updated_at:new Date().toISOString()})).eq('id',c.id);
     if(error)throw error; Object.assign(c,patch);
@@ -173,7 +179,7 @@ const Cloud={
   async cleanup(){try{await sb.from('orders').delete().eq('restaurant_id',RID).lt('created_at',new Date(Date.now()-30*864e5).toISOString());}catch(e){}}
 };
 function rowToOrder(r){return {id:r.id,clientId:r.client_id,no:r.number,ts:Date.parse(r.created_at),dine:r.dine,total:+r.total,status:r.status,lines:r.lines||[],device:r.device,
-  source:r.source||'kiosk',phone:r.phone||'',name:r.customer_name||'',customerId:r.customer_id||null,pickupAt:r.pickup_at?Date.parse(r.pickup_at):null,note:r.note||'',confirmedAt:r.confirmed_at?Date.parse(r.confirmed_at):null};}
+  source:r.source||'kiosk',phone:r.phone||'',name:r.customer_name||'',customerId:r.customer_id||null,pickupAt:r.pickup_at?Date.parse(r.pickup_at):null,note:r.note||'',confirmedAt:r.confirmed_at?Date.parse(r.confirmed_at):null,seenAt:('seen_at' in r)?(r.seen_at?Date.parse(r.seen_at):null):undefined};}
 /* kupci (web narudžbe) */
 let CUST=null;
 const fetchCustomersSoon=debounce(()=>{loadCustomers().then(()=>{if(!$('#admin').hidden&&(A.tab==='orders'||A.tab==='customers')&&!document.querySelector('.overlay'))renderAdmin();}).catch(()=>{});},600);
@@ -232,26 +238,66 @@ async function flushQueue(){
   if(menuDirty)pushMenuSoon();
 }
 async function setConfirmed(id,on){
+  if(on)ackLocal.add(id);
   if(CLOUD){try{await Cloud.setConfirmed(id,on);}catch(e){toast('Promjena nije spremljena. Provjerite internetsku vezu.',true);}return;}
   lsSet(OKEY,lsGet(OKEY,[]).map(o=>o.id===id?{...o,confirmedAt:on?Date.now():null}:o)); onOrders();
 }
 async function setOrderStatus(id,st){
+  ackLocal.add(id);
   if(CLOUD){try{await Cloud.setStatus(id,st);}catch(e){toast('Promjena nije spremljena. Provjerite internetsku vezu.',true);}return;}
   lsSet(OKEY,lsGet(OKEY,[]).map(o=>o.id===id?{...o,status:st}:o)); onOrders();
 }
 let seenOpen=null, actx=null;
+const ackLocal=new Set(), freshLocal=new Set();
+// narudžba čeka potvrdu „Vidio sam”: otvorena, mlađa od 12 h, nitko je još nije potvrdio
+function needsAck(o){
+  if(o.status!=='open'||ackLocal.has(o.id)||Date.now()-o.ts>12*36e5)return false;
+  if(o.seenAt===undefined)return freshLocal.has(o.id);   // baza još bez stupca seen_at → samo nove u ovoj sesiji
+  return !o.seenAt;
+}
+const alarmOn=()=>MODE==='blagajna'||(MODE!=='kiosk'&&!$('#admin').hidden);
 function onOrders(){
   const L=loadOrders(), open=L.filter(o=>o.status==='open').map(o=>o.id);
   const freshIds=seenOpen?open.filter(id=>!seenOpen.has(id)):[];
-  seenOpen=new Set(open);
+  seenOpen=new Set(open); freshIds.forEach(id=>freshLocal.add(id));
   const adminOn=!$('#admin').hidden;
   const freshWeb=freshIds.some(id=>(L.find(o=>o.id===id)||{}).source==='web');
   if(freshWeb)fetchCustomersSoon();
-  if(freshIds.length&&adminOn&&MODE!=='kiosk'){beep(freshWeb?3:2);toast(freshWeb?'Nova web narudžba · nazovite kupca radi potvrde':'Nova narudžba s kioska');}
+  if(freshIds.length&&adminOn&&MODE!=='kiosk')toast(freshWeb?'Nova web narudžba · nazovite kupca radi potvrde':'Nova narudžba s kioska');
+  paintAck();
   if(adminOn&&A.tab==='orders'&&!document.querySelector('.overlay'))admOrders();
 }
-document.addEventListener('pointerdown',()=>{try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();}catch(e){}});
-function beep(n=2){if(!actx)return;try{[0,.18,.36].slice(0,n).forEach(t=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=988;g.gain.value=.18;o.connect(g);g.connect(actx.destination);o.start(actx.currentTime+t);o.stop(actx.currentTime+t+.12);});}catch(e){}}
+let alarmT=null;
+function paintAck(){
+  const P=alarmOn()?loadOrders().filter(needsAck).sort((a,b)=>a.ts-b.ts):[];
+  let bar=$('#ackBar');
+  if(!P.length){if(bar)bar.remove();clearInterval(alarmT);alarmT=null;return;}
+  if(!bar){bar=document.createElement('div');bar.id='ackBar';$('#app').appendChild(bar);}
+  const web=P.some(o=>o.source==='web');
+  bar.className='ackbar'+(web?' web':'');
+  const muted=!actx||actx.state!=='running';
+  bar.innerHTML=`<div class="ack-txt"><b>${P.length===1?'NOVA NARUDŽBA':'NOVE NARUDŽBE · '+P.length}</b>
+    <div class="ack-nos">${P.map(o=>`<span class="ack-no ${o.source==='web'?'w':''}">${esc(o.no)}${o.source==='web'?'<i>WEB</i>':''}</span>`).join('')}</div>
+    ${muted?'<small>🔇 Dodirnite zaslon da se uključi zvuk</small>':''}</div>
+    <button class="btn y" id="ackBtn">Vidio sam</button>`;
+  $('#ackBtn').onclick=()=>ackOrders(P.map(o=>o.id));
+  if(!alarmT){ring();alarmT=setInterval(ring,4000);}
+}
+function ring(){const P=loadOrders().filter(needsAck);if(!P.length||!alarmOn()){paintAck();return;}beep(P.some(o=>o.source==='web')?3:2);}
+async function ackOrders(ids){
+  ids.forEach(id=>ackLocal.add(id)); paintAck();
+  if(CLOUD){
+    const known=(ORD||[]).some(o=>ids.includes(o.id)&&o.seenAt!==undefined);
+    if(known){try{await Cloud.setSeen(ids);}catch(e){toast('Potvrda nije spremljena u oblak. Na drugim tabletima zvuk se možda nastavlja.',true);}}
+    if(isAdminOpen()&&A.tab==='orders'&&!document.querySelector('.overlay'))admOrders();
+    return;
+  }
+  const now=Date.now(); lsSet(OKEY,lsGet(OKEY,[]).map(o=>ids.includes(o.id)?{...o,seenAt:now}:o)); onOrders();
+}
+const isAdminOpen=()=>!$('#admin').hidden;
+document.addEventListener('pointerdown',()=>{try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume().then(()=>{if($('#ackBar'))paintAck();});else if($('#ackBar'))setTimeout(paintAck,50);}catch(e){}},true);
+try{actx=new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume().catch(()=>{});}catch(e){}
+function beep(n=2){if(!actx||actx.state!=='running')return;try{[0,.18,.36].slice(0,n).forEach(t=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=988;g.gain.value=.22;o.connect(g);g.connect(actx.destination);o.start(actx.currentTime+t);o.stop(actx.currentTime+t+.12);});}catch(e){}}
 function paintSync(){
   const p=$('#syncPill'); if(!p)return;
   const q=lsGet(QKEY,[]).length;
@@ -415,7 +461,7 @@ let sending=false;
 $('#toPay').onclick=async()=>{
   if(!S.cart.length||sending)return; sending=true; $('#toPay').disabled=true;
   const t=total();
-  const order={id:(crypto.randomUUID?crypto.randomUUID():uid('o')),ts:Date.now(),dine:S.dine,total:Math.round(t*100)/100,status:'open',
+  const order={id:(crypto.randomUUID?crypto.randomUUID():uid('o')),ts:Date.now(),dine:S.dine,total:Math.round(t*100)/100,status:'open',seenAt:null,
     lines:S.cart.map(l=>{const it=itemById(l.id)||{name:'?'};return {name:it.name,text:l.text,qty:l.qty,unit:l.unit};})};
   go('done');
   $('#orderNum').textContent='…'; $('#doneDine').textContent=S.dine.toUpperCase()+' · ZA PLATITI '+eur(t);

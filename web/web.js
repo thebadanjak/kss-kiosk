@@ -247,7 +247,7 @@ function demoOrder(o){
   if(!c){c={id:uuid(),phone:o.phone,name:o.name||'',orders_count:0,total_spent:0,marketing_consent:false,first_order_at:new Date().toISOString()};custs.push(c);}
   c.orders_count++;c.total_spent=Math.round((c.total_spent+t)*100)/100;c.last_order_at=new Date().toISOString();if(o.name)c.name=o.name;if(o.consent&&!c.marketing_consent){c.marketing_consent=true;c.consent_at=c.last_order_at;}
   lsSet('kss-demo-customers',custs);
-  list.unshift({id:pending,no,ts:Date.now(),dine:o.dine,total:t,status:'open',source:'web',phone:o.phone,name:o.name||'',customerId:c.id,custOrders:c.orders_count,pickupAt:o.ms,note:o.note||'',
+  list.unshift({id:pending,no,ts:Date.now(),dine:o.dine,total:t,status:'open',seenAt:null,source:'web',phone:o.phone,name:o.name||'',customerId:c.id,custOrders:c.orders_count,pickupAt:o.ms,note:o.note||'',
     lines:cart.map(l=>({name:l.name,text:l.text,qty:l.qty,unit:l.unit}))});
   lsSet('kss-kiosk-orders-v1',list.slice(0,300));
   return {number:no,total:t,pickup_at:new Date(o.ms).toISOString()};

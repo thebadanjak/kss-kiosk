@@ -404,3 +404,18 @@ button.crow:hover{background:var(--s3)}
 .crow .r{text-align:right}
 .chead{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .cords{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--soft)}
+
+/* „Vidio sam” – zvuk se ponavlja dok netko ne potvrdi novu narudžbu */
+.ackbar{position:absolute;left:16px;right:16px;bottom:16px;z-index:70;display:flex;align-items:center;gap:16px;padding:16px 18px;border-radius:18px;background:#1a0607;border:3px solid var(--red,#DB1F26);box-shadow:0 0 0 4px rgba(219,31,38,.25),0 0 40px rgba(219,31,38,.55);animation:ackpulse 1s ease-in-out infinite}
+.ackbar.web{border-color:var(--yellow,#FFF200);box-shadow:0 0 0 4px rgba(255,242,0,.2),0 0 40px rgba(255,242,0,.4)}
+.ackbar .ack-txt{flex:1;min-width:0}
+.ackbar .ack-txt>b{display:block;font-family:'Saira Condensed',sans-serif;font-size:26px;letter-spacing:.04em;color:#fff}
+.ackbar small{display:block;margin-top:6px;color:#ffb3b5;font-weight:600}
+.ack-nos{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.ack-no{font-family:'Saira Condensed',sans-serif;font-weight:800;font-size:30px;line-height:1;padding:6px 12px;border-radius:10px;background:var(--red,#DB1F26);color:#fff}
+.ack-no.w{background:var(--yellow,#FFF200);color:#111}
+.ack-no i{font-style:normal;font-size:13px;margin-left:6px;vertical-align:middle;letter-spacing:.05em}
+.ackbar #ackBtn{flex:none;min-width:200px;font-size:24px;padding:20px 26px}
+@keyframes ackpulse{50%{box-shadow:0 0 0 8px rgba(219,31,38,.12),0 0 60px rgba(219,31,38,.8)}}
+@media (prefers-reduced-motion:reduce){.ackbar{animation:none}}
+#app:has(#ackBar) .adm-body{padding-bottom:150px}

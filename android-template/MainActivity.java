@@ -12,6 +12,10 @@ public class MainActivity extends BridgeActivity {
     super.onCreate(savedInstanceState);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     hideSystemBars();
+    // zvuk nove narudžbe smije svirati i prije prvog dodira (npr. nakon ponovnog pokretanja tableta)
+    if (getBridge() != null && getBridge().getWebView() != null) {
+      getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
+    }
   }
 
   @Override

@@ -122,3 +122,11 @@ assets/              ikone aplikacija
 
 - APK-ovi su potpisani razvojnim ključem iz `android-template/debug.keystore`, isti za svaku gradnju, pa se nova verzija instalira preko stare. Za Google Play ili distribuciju drugim lokalima treba napraviti vlastiti produkcijski ključ.
 - Shema je spremna za više lokala (svaki lokal ima svoj meni i narudžbe). Novi lokal dodajete preko `setup-lokal.sql` s drugim e-mailom.
+
+## 6. Zvuk nove narudžbe dok netko ne potvrdi
+
+Kad stigne nova narudžba (s kioska ili weba), blagajna svira zvučni signal svake 4 sekunde i prikazuje traku s brojem narudžbe. Zvuk prestaje tek kad netko dodirne **Vidio sam**. Ako tablet stoji na zaključanom ekranu, i tamo se pojavljuje traka i čuje zvuk.
+
+Potvrda se sprema u bazu, pa se zvuk gasi na svim tabletima odjednom. Za to jednom pokrenite `supabase/potvrda-vidjeno.sql` u Supabase → SQL Editor. Dok to ne napravite, potvrda radi samo na tabletu na kojem je dodirnuta.
+
+Zvuk se gasi i kad narudžbu označite kao naplaćenu ili poništenu, odnosno kad za web narudžbu dodirnete „Nazvali smo · potvrđeno”.
