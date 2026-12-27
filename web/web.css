@@ -30,7 +30,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px;background:var(--muted)}
 .dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
 .cats{border-top:1px solid var(--s3)}
-.cats-in{display:flex;gap:6px;overflow-x:auto;padding-block:10px;scrollbar-width:none}
+.cats-in{position:relative;display:flex;gap:6px;overflow-x:auto;padding-block:10px;scrollbar-width:none}
 .cats-in::-webkit-scrollbar{display:none}
 .cat{flex:none;padding:9px 16px;border-radius:999px;border:1.5px solid var(--s4);font-weight:600;font-size:15px;color:var(--soft);white-space:nowrap}
 .cat.on{background:var(--red);border-color:var(--yellow);color:#fff}

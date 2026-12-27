@@ -111,7 +111,7 @@ function renderMenu(){
   $('#menu').querySelectorAll('.item').forEach(b=>b.onclick=()=>openItem(b.dataset.i));
   // aktivna kategorija dok se lista pomiče
   if('IntersectionObserver' in window){
-    const io=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){const id=e.target.dataset.c;$('#catsIn').querySelectorAll('.cat').forEach(b=>{const on=b.dataset.c===id;b.classList.toggle('on',on);if(on)b.scrollIntoView({block:'nearest',inline:'center'});});}});},{rootMargin:'-160px 0px -60% 0px'});
+    const io=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){const id=e.target.dataset.c;$('#catsIn').querySelectorAll('.cat').forEach(b=>{const on=b.dataset.c===id;b.classList.toggle('on',on);if(on){const w=$('#catsIn'),x=b.offsetLeft-(w.clientWidth-b.offsetWidth)/2;if(Math.abs(w.scrollLeft-x)>4)w.scrollTo({left:Math.max(0,x),behavior:'smooth'});}});}});},{rootMargin:'-160px 0px -60% 0px'});
     document.querySelectorAll('.sec').forEach(s=>io.observe(s));
   }
   const W=WEB;
