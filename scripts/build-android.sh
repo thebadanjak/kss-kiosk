@@ -38,7 +38,15 @@ npx cap sync android
 
 # isti potpisni ključ za svaku gradnju na GitHubu, da se nova verzija instalira preko stare
 if [ "${CI:-}" = "true" ]; then mkdir -p ~/.android && cp android-template/debug.keystore ~/.android/debug.keystore; fi
-(cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon --console=plain)
+# ako Maven Central privremeno odbije preuzimanje (429 Too Many Requests), pričekaj i pokušaj ponovno
+chmod +x android/gradlew
+ok=0
+for try in 1 2 3; do
+  if (cd android && ./gradlew assembleDebug --no-daemon --console=plain); then ok=1; break; fi
+  echo "Gradnja nije uspjela (pokušaj $try/3). Čekam $((try*60)) s pa pokušavam ponovno…"
+  sleep $((try*60))
+done
+[ "$ok" = 1 ] || { echo "Gradnja nije uspjela ni nakon 3 pokušaja."; exit 1; }
 
 mkdir -p out
 cp android/app/build/outputs/apk/debug/app-debug.apk "out/KSS-$FLAVOR.apk"

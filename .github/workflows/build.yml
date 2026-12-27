@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      max-parallel: 1          # jedan po jedan, da Maven Central ne odbije preuzimanje (greška 429)
       matrix:
         flavor: [kiosk, blagajna, kuhinja]
     env:
@@ -30,6 +31,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - uses: gradle/actions/setup-gradle@v4   # čuva preuzete Android biblioteke između gradnji
       - run: npm install --no-audit --no-fund
       - run: bash scripts/build-android.sh ${{ matrix.flavor }}
       - uses: actions/upload-artifact@v4
