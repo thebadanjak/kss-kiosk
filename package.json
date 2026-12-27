@@ -8,9 +8,11 @@
     "build": "node scripts/build-web.mjs all",
     "build:kiosk": "node scripts/build-web.mjs kiosk",
     "build:blagajna": "node scripts/build-web.mjs blagajna",
+    "build:kuhinja": "node scripts/build-web.mjs kuhinja",
     "build:admin": "node scripts/build-web.mjs admin",
     "android:kiosk": "bash scripts/build-android.sh kiosk",
-    "android:blagajna": "bash scripts/build-android.sh blagajna"
+    "android:blagajna": "bash scripts/build-android.sh blagajna",
+    "android:kuhinja": "bash scripts/build-android.sh kuhinja"
   },
   "dependencies": {
     "@capacitor/android": "~6.2.0",

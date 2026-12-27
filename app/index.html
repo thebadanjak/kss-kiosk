@@ -91,6 +91,21 @@
     <button class="btn y" id="unlockBtn">Otključaj</button>
   </section>
 
+  <section class="screen" id="kitchen" hidden>
+    <header class="topbar k-top">
+      <span class="logo-sm"><img src="img/kss-mark.svg" alt="KSS"><i>KUHINJA</i></span>
+      <div class="k-sum"><b id="kCount">…</b><span id="kLater"></span></div>
+      <div class="top-actions">
+        <span class="k-clock" id="kClock"></span>
+        <span class="pill alt" id="kSync">…</span>
+        <button class="pill" id="kDoneBtn">Gotove</button>
+      </div>
+    </header>
+    <div class="k-warn" id="kWarn" hidden>Baza još nema stupce za kuhinju. Pokrenite <b>supabase/kuhinja.sql</b> u Supabaseu, inače se „Gotovo” neće spremiti.</div>
+    <div class="k-mute" id="kMute" hidden>🔇 Dodirnite zaslon da se uključi zvuk novih narudžbi</div>
+    <main class="k-grid" id="kGrid"></main>
+  </section>
+
   <section class="screen" id="admin" hidden>
     <header class="topbar">
       <span class="logo-sm"><img src="img/kss-mark.svg" alt="KSS"><i id="admTitle">UREĐIVANJE</i></span>

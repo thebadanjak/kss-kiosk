@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        flavor: [kiosk, blagajna]
+        flavor: [kiosk, blagajna, kuhinja]
     env:
       KSS_SUPABASE_URL: ${{ secrets.KSS_SUPABASE_URL }}
       KSS_SUPABASE_ANON_KEY: ${{ secrets.KSS_SUPABASE_ANON_KEY }}

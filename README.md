@@ -130,3 +130,16 @@ Kad stigne nova narudžba (s kioska ili weba), blagajna svira zvučni signal sva
 Potvrda se sprema u bazu, pa se zvuk gasi na svim tabletima odjednom. Za to jednom pokrenite `supabase/potvrda-vidjeno.sql` u Supabase → SQL Editor. Dok to ne napravite, potvrda radi samo na tabletu na kojem je dodirnuta.
 
 Zvuk se gasi i kad narudžbu označite kao naplaćenu ili poništenu, odnosno kad za web narudžbu dodirnete „Nazvali smo · potvrđeno”.
+
+## 7. Kuhinja (aplikacija KSS Kuhinja)
+
+Treća Android aplikacija za tablet u kuhinji. Kuhar vidi samo narudžbe koje treba pripremiti:
+
+- **kiosk i blagajna:** narudžba se pojavi čim je blagajna označi kao **Naplaćeno**
+- **web narudžbe:** pojave se 30 minuta prije vremena preuzimanja, ako su potvrđene pozivom („Nazvali smo · potvrđeno”). Označene su kao „nije plaćeno”, a ranije su navedene gore pod „Web kasnije”.
+
+Kartica narudžbe prikazuje broj, „ZA VAN / JEDE OVDJE”, koliko čeka (žuto nakon 8 min, crveno nakon 15 min), stavke s opcijama („BEZ …” crveno, dodaci zeleno) i napomenu kupca. Dodirom na stavku ona se precrta. **Počinjem** gasi zvuk, a **Gotovo ✓** miče narudžbu iz reda. Pod „Gotove” se narudžba može vratiti u red. Na blagajni se uz naplaćenu narudžbu vidi stanje: U kuhinji, U pripremi ili Kuhinja gotova.
+
+Postavljanje:
+1. Jednom pokrenite `supabase/kuhinja.sql` u Supabase → SQL Editor.
+2. GitHub Actions sada gradi i `KSS-kuhinja-apk`. Instalirajte ga na tablet u kuhinji i prijavite se istim računom lokala kao blagajna.

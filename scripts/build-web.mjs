@@ -1,4 +1,4 @@
-// Sastavlja web dio aplikacije za jedan način rada: kiosk | blagajna | admin
+// Sastavlja web dio aplikacije za jedan način rada: kiosk | blagajna | kuhinja | admin
 // Upotreba: node scripts/build-web.mjs kiosk   (ili: all)
 // Supabase podaci: varijable KSS_SUPABASE_URL i KSS_SUPABASE_ANON_KEY, inače kss.config.json
 import fs from 'node:fs';
@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = process.argv[2] || 'kiosk';
-const modes = arg === 'all' ? ['kiosk', 'blagajna', 'admin', 'web'] : arg === 'pages' ? ['web', 'admin'] : [arg];
+const modes = arg === 'all' ? ['kiosk', 'blagajna', 'kuhinja', 'admin', 'web'] : arg === 'pages' ? ['web', 'admin'] : [arg];
 
 let cfg = {};
 const cfgFile = path.join(root, 'kss.config.json');

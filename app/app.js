@@ -2,14 +2,15 @@
  *   kiosk     – kupci naručuju (tablet za kupce)
  *   blagajna  – osoblje vidi narudžbe uživo i prekucava ih u Pelion
  *   admin     – uređivanje menija s mobitela ili računala
- * Način se zadaje u config.js (KSS_MODE) ili u adresi (#kiosk, #blagajna, #admin).
+ *   kuhinja   – kuhar vidi naplaćene narudžbe koje treba pripremiti
+ * Način se zadaje u config.js (KSS_MODE) ili u adresi (#kiosk, #blagajna, #admin, #kuhinja).
  * Bez Supabase podataka u config.js aplikacija radi u demo načinu (sve samo na ovom uređaju). */
 (function(){
 'use strict';
 
 const CFG=window.KSS_CONFIG||{};
 const HASH=location.hash.replace('#','');
-const MODE=['kiosk','blagajna','admin'].includes(HASH)?HASH:(window.KSS_MODE||'kiosk');
+const MODE=['kiosk','blagajna','admin','kuhinja'].includes(HASH)?HASH:(window.KSS_MODE||'kiosk');
 const CLOUD=!!(CFG.supabaseUrl&&CFG.supabaseAnonKey&&window.supabase&&window.supabase.createClient);
 
 /* ---------- storage helpers ---------- */
@@ -159,7 +160,14 @@ const Cloud={
   async setStatus(id,status){
     const {error}=await sb.from('orders').update({status,updated_at:new Date().toISOString()}).eq('id',id);
     if(error)throw error;
-    const o=(ORD||[]).find(x=>x.id===id); if(o){o.status=status;onOrders();}
+    const o=(ORD||[]).find(x=>x.id===id); if(o){o.status=status;if(status==='paid'&&!o.paidAt)o.paidAt=Date.now();onOrders();}
+  },
+  async setKitchen(id,patch){
+    const row={}; if('kStart' in patch)row.kitchen_started_at=patch.kStart?new Date(patch.kStart).toISOString():null;
+    if('kDone' in patch)row.kitchen_done_at=patch.kDone?new Date(patch.kDone).toISOString():null;
+    const {error}=await sb.from('orders').update(row).eq('id',id);
+    if(error)throw error;
+    const o=(ORD||[]).find(x=>x.id===id); if(o){Object.assign(o,patch);onOrders();}
   },
   subscribe(){
     sb.channel('kss-'+RID)
@@ -179,7 +187,8 @@ const Cloud={
   async cleanup(){try{await sb.from('orders').delete().eq('restaurant_id',RID).lt('created_at',new Date(Date.now()-30*864e5).toISOString());}catch(e){}}
 };
 function rowToOrder(r){return {id:r.id,clientId:r.client_id,no:r.number,ts:Date.parse(r.created_at),dine:r.dine,total:+r.total,status:r.status,lines:r.lines||[],device:r.device,
-  source:r.source||'kiosk',phone:r.phone||'',name:r.customer_name||'',customerId:r.customer_id||null,pickupAt:r.pickup_at?Date.parse(r.pickup_at):null,note:r.note||'',confirmedAt:r.confirmed_at?Date.parse(r.confirmed_at):null,seenAt:('seen_at' in r)?(r.seen_at?Date.parse(r.seen_at):null):undefined};}
+  source:r.source||'kiosk',phone:r.phone||'',name:r.customer_name||'',customerId:r.customer_id||null,pickupAt:r.pickup_at?Date.parse(r.pickup_at):null,note:r.note||'',confirmedAt:r.confirmed_at?Date.parse(r.confirmed_at):null,seenAt:('seen_at' in r)?(r.seen_at?Date.parse(r.seen_at):null):undefined,
+  paidAt:r.paid_at?Date.parse(r.paid_at):null,kStart:r.kitchen_started_at?Date.parse(r.kitchen_started_at):null,kDone:r.kitchen_done_at?Date.parse(r.kitchen_done_at):null,kCols:('kitchen_done_at' in r)};}
 /* kupci (web narudžbe) */
 let CUST=null;
 const fetchCustomersSoon=debounce(()=>{loadCustomers().then(()=>{if(!$('#admin').hidden&&(A.tab==='orders'||A.tab==='customers')&&!document.querySelector('.overlay'))renderAdmin();}).catch(()=>{});},600);
@@ -245,7 +254,11 @@ async function setConfirmed(id,on){
 async function setOrderStatus(id,st){
   ackLocal.add(id);
   if(CLOUD){try{await Cloud.setStatus(id,st);}catch(e){toast('Promjena nije spremljena. Provjerite internetsku vezu.',true);}return;}
-  lsSet(OKEY,lsGet(OKEY,[]).map(o=>o.id===id?{...o,status:st}:o)); onOrders();
+  lsSet(OKEY,lsGet(OKEY,[]).map(o=>o.id===id?{...o,status:st,paidAt:st==='paid'?(o.paidAt||Date.now()):null}:o)); onOrders();
+}
+async function setKitchen(id,patch){
+  if(CLOUD){try{await Cloud.setKitchen(id,patch);}catch(e){toast('Promjena nije spremljena. Provjerite internetsku vezu.',true);}return;}
+  lsSet(OKEY,lsGet(OKEY,[]).map(o=>o.id===id?{...o,...patch}:o)); onOrders();
 }
 let seenOpen=null, actx=null;
 const ackLocal=new Set(), freshLocal=new Set();
@@ -265,6 +278,7 @@ function onOrders(){
   if(freshWeb)fetchCustomersSoon();
   if(freshIds.length&&adminOn&&MODE!=='kiosk')toast(freshWeb?'Nova web narudžba · nazovite kupca radi potvrde':'Nova narudžba s kioska');
   paintAck();
+  if(MODE==='kuhinja')renderKitchen();
   if(adminOn&&A.tab==='orders'&&!document.querySelector('.overlay'))admOrders();
 }
 let alarmT=null;
@@ -300,6 +314,7 @@ try{actx=new (window.AudioContext||window.webkitAudioContext)();if(actx.state===
 function beep(n=2){if(!actx||actx.state!=='running')return;try{[0,.18,.36].slice(0,n).forEach(t=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=988;g.gain.value=.22;o.connect(g);g.connect(actx.destination);o.start(actx.currentTime+t);o.stop(actx.currentTime+t+.12);});}catch(e){}}
 function paintSync(){
   const p=$('#syncPill'); if(!p)return;
+  setTimeout(()=>{const k=$('#kSync');if(k){k.textContent=p.textContent;k.className=p.className;}},0);
   const q=lsGet(QKEY,[]).length;
   if(!CLOUD){p.textContent='Demo · samo ovaj uređaj';p.className='pill alt';return;}
   if(q){p.textContent=`Bez veze · ${q} čeka slanje`;p.className='pill alt off';return;}
@@ -551,7 +566,7 @@ function admOrders(){
   ${nUnconf?`<div class="alert-web">${nUnconf} ${nUnconf===1?'web narudžba čeka':'web narudžbe čekaju'} potvrdu poziva</div>`:''}
   <div class="chips">${chips.map(([k,t])=>`<button class="chip ${A.of===k?'on':''}" data-of="${k}">${t}</button>`).join('')}</div>
   <div class="ogrid">${list.map(o=>{const web=isWeb(o);return `<div class="ord ${esc(o.status)} ${web?'web':''} ${web&&!o.confirmedAt&&o.status==='open'?'unconf':''}" data-id="${esc(o.id)}">
-    <div class="ord-top"><b class="money">${esc(o.no)}</b>${web?'<span class="st webtag">WEB</span>':''}<span>${tm(o.ts)} · ${esc(o.dine)}</span>${o.no>=900?'<span class="st offl">bez veze</span>':''}<span class="st ${o.status==='open'?'wait':''}">${lbl[o.status]||esc(o.status)}</span></div>
+    <div class="ord-top"><b class="money">${esc(o.no)}</b>${web?'<span class="st webtag">WEB</span>':''}<span>${tm(o.ts)} · ${esc(o.dine)}</span>${o.no>=900?'<span class="st offl">bez veze</span>':''}<span class="st ${o.status==='open'?'wait':''}">${lbl[o.status]||esc(o.status)}</span>${o.status==='paid'&&o.kCols!==false?`<span class="st kst ${o.kDone?'done':o.kStart?'cook':''}">${o.kDone?'Kuhinja gotova':o.kStart?'U pripremi':'U kuhinji'}</span>`:''}</div>
     ${web?`<div class="webinfo">
       <div class="pick">Preuzimanje <b>${o.pickupAt?esc(pickupLabel(o.pickupAt)):'—'}</b></div>
       <div class="who"><a class="tel" href="tel:${esc(o.phone)}">${esc(prettyPhone(o.phone))}</a>${o.name?`<span>${esc(o.name)}</span>`:''}${custLine(o)}</div>
@@ -924,7 +939,7 @@ function keepScroll(fn){const b=$('#admBody'),y=b.scrollTop;fn();b.scrollTop=y;}
 function admSettings(){
   const w=$('#admWrap'),s=C.settings;
   let size=0;try{size=new Blob([JSON.stringify(C)]).size;}catch(e){}
-  const modeName={kiosk:'Kiosk',blagajna:'Blagajna',admin:'Administracija'}[MODE];
+  const modeName={kiosk:'Kiosk',blagajna:'Blagajna',admin:'Administracija',kuhinja:'Kuhinja'}[MODE];
   w.innerHTML=`<div class="adm-head"><div><h2>POSTAVKE</h2><p class="adm-note">Poruka na početnom ekranu, PIN za osoblje i ponašanje kioska. Poruka koja počinje s „Danas:”, „Novo:” ili „Akcija:” ističe tu riječ žutom bojom; prazna poruka se ne prikazuje.</p></div></div>
   <div class="panel"><div class="two">
     <label class="f" style="grid-column:1/-1"><span>Poruka na početnom ekranu</span><input class="inp" data-k="promo" value="${esc(s.promo||'')}" placeholder="npr. Danas: domaća štrudla 2,00 €" maxlength="60"></label>
@@ -1035,6 +1050,84 @@ async function migratePhotos(btn){
   btn.disabled=false;
 }
 
+
+/* =====================================================================
+   KUHINJA · prikaz za kuhara
+   ===================================================================== */
+const K={showDone:false,struck:lsGet('kss-k-struck',{}),lastDone:[]};
+const WEB_AHEAD=30*6e4;   // web narudžba ulazi u kuhinju 30 min prije preuzimanja (kad je potvrđena pozivom)
+function kitchenList(){
+  const now=Date.now(), L=loadOrders();
+  const legacy=L.some(o=>o.kCols===false);
+  const inKitchen=o=>{
+    if(o.kDone||o.status==='void')return false;
+    if(o.status==='paid')return now-(o.paidAt||o.ts)<(legacy?36e5:12*36e5);
+    if(o.source==='web'&&o.status==='open'&&o.confirmedAt&&o.pickupAt)return o.pickupAt-now<=WEB_AHEAD&&now-o.pickupAt<3*36e5;
+    return false;};
+  const key=o=>o.source==='web'&&o.pickupAt?Math.min(o.paidAt||Infinity,o.pickupAt-15*6e4):(o.paidAt||o.ts);
+  const act=L.filter(inKitchen).sort((a,b)=>key(a)-key(b));
+  const later=L.filter(o=>o.source==='web'&&o.status==='open'&&o.confirmedAt&&o.pickupAt&&!o.kDone&&o.pickupAt-now>WEB_AHEAD).sort((a,b)=>a.pickupAt-b.pickupAt);
+  const done=L.filter(o=>o.kDone&&now-o.kDone<3*36e5).sort((a,b)=>b.kDone-a.kDone).slice(0,12);
+  return {act,later,done,legacy};
+}
+const kAge=ms=>{const m=Math.max(0,Math.floor(ms/6e4));return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min';};
+function kLine(o,i,l){
+  const k=o.id+':'+i, st=!!K.struck[k];
+  const opts=String(l.text||'').split(' · ').map(x=>x.trim()).filter(Boolean);
+  return `<li class="kl ${st?'struck':''}" data-k="${esc(k)}"><span class="kq">${esc(l.qty)}×</span><div class="kn"><b>${esc(l.name)}</b>${opts.length?`<ul class="kop">${opts.map(t=>{const c=/^(bez|no|without)\b/i.test(t)?'minus':/^(\+|extra|dodatn)/i.test(t)?'plus':'';return `<li class="${c}">${esc(c==='plus'?t.replace(/^\+\s*/,''):t)}</li>`;}).join('')}</ul>`:''}</div></li>`;
+}
+function kTicket(o,now){
+  const web=o.source==='web', since=o.paidAt||o.confirmedAt||o.ts, age=now-since;
+  const lvl=web&&o.pickupAt?(o.pickupAt-now<0?'late':o.pickupAt-now<5*6e4?'warn':''):(age>15*6e4?'late':age>8*6e4?'warn':'');
+  const dine=String(o.dine||'').toLowerCase().includes('van')?'ZA VAN':'JEDE OVDJE';
+  const n=(o.lines||[]).reduce((a,l)=>a+(+l.qty||0),0);
+  const timeInfo=web&&o.pickupAt?`<span class="kt-time">Preuzimanje <b>${esc(tm(o.pickupAt))}</b></span>`:`<span class="kt-time" data-since="${since}">${kAge(age)}</span>`;
+  return `<article class="kt ${lvl} ${o.kStart?'cook':'new'} ${web?'web':''}" data-id="${esc(o.id)}">
+    <header class="kt-h"><b class="kt-no">${esc(o.no)}</b><div class="kt-meta"><span class="kt-dine ${dine==='ZA VAN'?'out':''}">${dine}</span>${web?'<span class="kt-web">WEB</span>':''}${o.status!=='paid'?'<span class="kt-unpaid">nije plaćeno</span>':''}</div>${timeInfo}</header>
+    <ul class="kt-lines">${(o.lines||[]).map((l,i)=>kLine(o,i,l)).join('')}</ul>
+    ${o.note?`<div class="kt-note">„${esc(o.note)}”</div>`:''}
+    <footer class="kt-f"><span class="kt-cnt">${n} ${n===1?'artikl':n<5?'artikla':'artikala'}</span>
+      ${o.kStart?`<button class="btn kt-done" data-done="${esc(o.id)}">Gotovo ✓</button>`:`<button class="btn y kt-start" data-start="${esc(o.id)}">Počinjem</button>`}</footer>
+  </article>`;
+}
+let kAlarmT=null;
+function renderKitchen(){
+  const sec=$('#kitchen'); if(!sec||sec.hidden)return;
+  const now=Date.now(), {act,later,done,legacy}=kitchenList();
+  $('#kWarn').hidden=!legacy;
+  $('#kCount').textContent=act.length?`${act.length} ${act.length===1?'narudžba':act.length<5?'narudžbe':'narudžbi'} u redu`:'Nema narudžbi';
+  $('#kLater').innerHTML=later.length?`Web kasnije: ${later.slice(0,4).map(o=>`<b>${esc(o.no)}</b> ${esc(tm(o.pickupAt))}`).join(' · ')}${later.length>4?' …':''}`:'';
+  $('#kDoneBtn').textContent=K.showDone?'← Natrag na red':`Gotove (${done.length})`;
+  const g=$('#kGrid');
+  if(K.showDone){
+    g.className='k-grid donelist';
+    g.innerHTML=done.length?done.map(o=>`<div class="kd"><b class="kt-no">${esc(o.no)}</b><span>${esc((o.lines||[]).map(l=>l.qty+'× '+l.name).join(', '))}</span><small>gotovo u ${esc(tm(o.kDone))}</small><button class="btn" data-undo="${esc(o.id)}">Vrati u red</button></div>`).join(''):'<div class="k-empty">Još nema gotovih narudžbi.</div>';
+  }else{
+    g.className='k-grid';
+    g.innerHTML=act.length?act.map(o=>kTicket(o,now)).join(''):'<div class="k-empty"><img src="img/kss-mark.svg" alt=""><span>Sve je pripremljeno.</span><small>Nova narudžba pojavit će se ovdje čim je blagajna označi kao naplaćenu.</small></div>';
+  }
+  const fresh=act.filter(o=>!o.kStart);
+  if(fresh.length&&!kAlarmT){kRing();kAlarmT=setInterval(kRing,7000);}
+  if(!fresh.length&&kAlarmT){clearInterval(kAlarmT);kAlarmT=null;}
+  const m=$('#kMute'); if(m)m.hidden=!!(actx&&actx.state==='running');
+  const c=$('#kClock'); if(c)c.textContent=tm(now);
+}
+function kRing(){const {act}=kitchenList();if(!act.some(o=>!o.kStart)){clearInterval(kAlarmT);kAlarmT=null;return;}beep(2);}
+function tickKitchen(){if(MODE!=='kuhinja')return;const now=Date.now();
+  document.querySelectorAll('#kGrid [data-since]').forEach(el=>{const a=now-(+el.dataset.since);el.textContent=kAge(a);const t=el.closest('.kt');if(t){t.classList.toggle('late',a>15*6e4);t.classList.toggle('warn',a>8*6e4&&a<=15*6e4);}});
+  const c=$('#kClock');if(c)c.textContent=tm(now);}
+setInterval(tickKitchen,15000);
+$('#kGrid').addEventListener('click',e=>{
+  const s=e.target.closest('[data-start]'), d=e.target.closest('[data-done]'), u=e.target.closest('[data-undo]'), l=e.target.closest('.kl');
+  if(s){setKitchen(s.dataset.start,{kStart:Date.now()});return;}
+  if(d){const id=d.dataset.done;K.lastDone.unshift(id);setKitchen(id,{kDone:Date.now()});
+    Object.keys(K.struck).forEach(k=>{if(k.startsWith(id+':'))delete K.struck[k];});lsSet('kss-k-struck',K.struck);return;}
+  if(u){setKitchen(u.dataset.undo,{kDone:null});K.showDone=false;return;}
+  if(l){const k=l.dataset.k;if(K.struck[k])delete K.struck[k];else K.struck[k]=1;lsSet('kss-k-struck',K.struck);l.classList.toggle('struck');}
+});
+$('#kDoneBtn').onclick=()=>{K.showDone=!K.showDone;renderKitchen();};
+document.addEventListener('pointerdown',()=>{if(MODE==='kuhinja')setTimeout(renderKitchen,80);});
+
 /* =====================================================================
    BOOT
    ===================================================================== */
@@ -1042,6 +1135,7 @@ function enterMode(){
   brand(); paintSync();
   if(MODE==='blagajna'){$('#admExit').textContent='Zaključaj';$('#admTitle').textContent='BLAGAJNA';go('lock');}
   else if(MODE==='admin'){$('#admExit').hidden=true;$('#admTitle').textContent='ADMINISTRACIJA';A.tab='items';go('admin');}
+  else if(MODE==='kuhinja'){go('kitchen');renderKitchen();}
   else go('attract');
 }
 async function afterLogin(){
@@ -1054,13 +1148,13 @@ async function afterLogin(){
     setInterval(()=>{Cloud.fetchOrders().catch(()=>{});},60000);   // sigurnosno osvježavanje ako realtime zastane
     if(MODE==='blagajna')Cloud.cleanup();
     window.addEventListener('online',()=>{flushQueue();Cloud.fetchOrders().catch(()=>{});});
-    if(MODE!=='kiosk')loadCustomers().catch(()=>{});
+    if(MODE==='blagajna'||MODE==='admin')loadCustomers().catch(()=>{});
   }else{onOrders();loadCustomers();window.addEventListener('storage',e=>{if(e.key===OKEY)onOrders();if(e.key==='kss-demo-customers')loadCustomers();});}
   enterMode();
 }
 function showLogin(msg){
   go('login'); $('#lgErr').textContent=msg||'';
-  $('#loginTitle').textContent={kiosk:'Prijava kioska',blagajna:'Prijava blagajne',admin:'Prijava'}[MODE];
+  $('#loginTitle').textContent={kiosk:'Prijava kioska',blagajna:'Prijava blagajne',admin:'Prijava',kuhinja:'Prijava kuhinje'}[MODE];
 }
 $('#loginForm').addEventListener('submit',async e=>{
   e.preventDefault();

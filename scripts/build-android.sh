@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Gradi Android APK za jedan način rada: kiosk | blagajna
+# Gradi Android APK za jedan način rada: kiosk | blagajna | kuhinja
 # Treba: Node 20, Java 17, Android SDK (na GitHub Actionsu je sve već tu).
 set -euo pipefail
-FLAVOR="${1:?Upotreba: build-android.sh kiosk|blagajna}"
+FLAVOR="${1:?Upotreba: build-android.sh kiosk|blagajna|kuhinja}"
 case "$FLAVOR" in
   kiosk)    APP_ID="hr.d2m.kss.kiosk";    APP_NAME="KSS Kiosk";    BG="#ff4a1c" ;;
   blagajna) APP_ID="hr.d2m.kss.blagajna"; APP_NAME="KSS Blagajna"; BG="#17151a" ;;
+  kuhinja)  APP_ID="hr.d2m.kss.kuhinja";  APP_NAME="KSS Kuhinja";  BG="#17151a" ;;
   *) echo "Nepoznat način: $FLAVOR"; exit 1 ;;
 esac
 cd "$(dirname "$0")/.."
